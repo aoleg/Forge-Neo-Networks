@@ -100,3 +100,17 @@ def match_all(folders: list[str], presets: list[str], alias_map: AliasMap) -> di
         if found:
             result[folder] = found
     return result
+
+
+def match_named(folders: list[str], presets: list[tuple[str, str]], alias_map: AliasMap) -> dict[str, list[str]]:
+    """folder -> preset names, for presets given as (name, architecture). Since Forge Neo's presets rewrite a preset
+    has a name of its own ("Krea-2-Turbo") apart from its architecture ("krea"), and the alias file is keyed by
+    architecture: a folder belongs to every preset of an architecture it matches, and to a preset named like it."""
+    by_arch = match_all(folders, list(dict.fromkeys(arch for _name, arch in presets)), alias_map)
+    result = {}
+    for folder in folders:
+        key = folder.casefold()
+        found = [name for name, arch in presets if arch in by_arch.get(folder, ()) or key == name.casefold()]
+        if found:
+            result[folder] = found
+    return result

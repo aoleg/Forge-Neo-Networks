@@ -79,9 +79,11 @@ The button changes the setting "Folder bar: subfolders" and saves it, so the cho
 
 ## Which folder belongs to which preset
 
-A first-level folder belongs to a UI Preset when its name is the preset's name, or one of the preset's other names in the alias file. Upper and lower case do not matter: `moss`, `Moss` and `MOSS` all belong to `moss`. Only first-level folders are matched.
+A first-level folder belongs to a UI Preset when its name is the preset's architecture, one of the architecture's other names in the alias file, or the preset's own name. Upper and lower case do not matter: `moss`, `Moss` and `MOSS` all belong to the `moss` architecture. Only first-level folders are matched.
 
-The presets of Forge Neo at the time of writing: `sd`, `xl`, `flux`, `klein`, `qwen`, `lumina`, `zit`, `wan`, `anima`, `ernie`, `pid`, `krea`, `qwen21`, `moss`. Presets added by other extensions are picked up as well.
+Since its presets rewrite (December 2026), Forge Neo gives each preset a name of its own, such as "Krea-2-Turbo", and an architecture, such as `krea`. The alias file uses the architecture. Every preset of an architecture gets the same folders, also a copy that you make in the Preset Editor. In an older Forge Neo the preset name is the architecture.
+
+The architectures of Forge Neo at the time of writing: `sd`, `xl`, `flux`, `klein`, `qwen`, `lumina`, `zit`, `wan`, `anima`, `pid`, `krea`, `qwen21`, `moss`. Architectures that other extensions add are picked up as well.
 
 Other folder names that are known out of the box:
 

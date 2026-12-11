@@ -37,12 +37,20 @@ OPTION_DEFAULT_SELECTION = "fnn_default_selection"
 _reported: set[str] = set()
 
 
-def current_presets() -> list[str]:
-    """Read on every request: other extensions add presets while they load."""
+def current_presets() -> list[tuple[str, str]]:
+    """(name, architecture) of every UI preset, read on every request: other extensions add presets while they load.
+    Since Forge Neo's presets rewrite the dropdown shows preset names, each with an architecture; before it the
+    preset was the architecture."""
+    from modules_forge import main_entry
+
+    all_presets = getattr(main_entry, "ALL_PRESETS", None)
+    if all_presets:
+        return [(name, preset.arch) for name, preset in all_presets.items()]
+
     from modules_forge.presets import PresetArch
 
     disabled = set(getattr(shared.cmd_opts, "disable_preset", None) or ())
-    return [preset for preset in PresetArch.choices() if preset not in disabled]
+    return [(preset, preset) for preset in PresetArch.choices() if preset not in disabled]
 
 
 def _report(problems: list[str]) -> None:
@@ -78,8 +86,8 @@ def build_payload(page: ui_extra_networks.ExtraNetworksPage) -> dict:
 
     first_level = [child["name"] for child in folders["children"]]
     return {
-        "presets": presets,
-        "matches": aliases.match_all(first_level, presets, alias_map),
+        "presets": [name for name, _arch in presets],
+        "matches": aliases.match_named(first_level, presets, alias_map),
         "tree": folders,
         "items": items,
     }
