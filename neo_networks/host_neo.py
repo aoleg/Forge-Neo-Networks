@@ -9,6 +9,7 @@ from neo_networks import aliases
 # the dropdown the browser reads, and what the bar calls its value
 PRESET_INPUT = "#forge_ui_preset input"
 PRESET_KIND = "UI Preset"
+PRESET_FOLLOWS = "the preset"
 
 
 def current_presets() -> list[tuple[str, str]]:

@@ -13,6 +13,7 @@ GET /forge-neo-networks/tree?page=<extra networks tab name, e.g. lora, checkpoin
     items         card name -> the folder its file is in, "" for a file directly in a model folder, else "a/b"
     preset_input  the dropdown the browser reads the current preset from
     preset_kind   what the bar calls a preset ("UI Preset")
+    preset_follows  what Auto follows, for its tooltip ("the preset")
     reForge only: labels (family -> its name as reForge shows it, where it differs), selection (the checkpoint in the
     settings -> its family) and preset_lookup (the family route)
 
@@ -84,6 +85,7 @@ def build_payload(page: ui_extra_networks.ExtraNetworksPage) -> dict:
         "items": items,
         "preset_input": adapter.PRESET_INPUT,
         "preset_kind": adapter.PRESET_KIND,
+        "preset_follows": adapter.PRESET_FOLLOWS,
     }
 
 

@@ -3,12 +3,13 @@
 // The stock bar lists every subfolder at every depth and filters by typing the folder into the search box. This
 // one shows the first-level folders, opens the subfolders of the selected folder only, and filters by the folder a
 // card's file really sits in, so the search box stays free and works inside the selected folder. "Auto" selects
-// the folders that belong to the current UI Preset and follows the preset when it changes. The subfolders come
-// one row per level, or all in one row as paths; a button at the end of row 1 switches between the two by
-// changing the setting. Nothing is stored in the browser.
+// the folders that belong to the current UI Preset (Forge Neo) or to the family of the selected checkpoint (reForge),
+// and follows it when it changes. The subfolders come one row per level, or all in one row as paths; a button at
+// the end of row 1 switches between the two by changing the setting. Nothing is stored in the browser.
 //
-// Nothing in Forge is replaced: the rows are drawn inside the stock bar element, and the stock filter still runs
-// first. If the data cannot be fetched, the stock bar is left as it is.
+// Nothing in the WebUI is replaced: the rows are drawn inside the stock bar element, and the stock filter still runs
+// first. If the data cannot be fetched, the stock bar is left as it is. The server says which dropdown to read; the
+// rest is the same on both WebUIs.
 
 (function () {
     "use strict";
@@ -19,6 +20,7 @@
     const FETCH_TIMEOUT = 10000;
     const MAX_RETRIES = 2;
     const RETRY_DELAY = 1500;
+    const DEFAULT_PRESET_INPUT = "#forge_ui_preset input";
 
     /** "<tab>_<page>" (txt2img_lora, img2img_checkpoints, ...) -> state of that page */
     const states = {};
@@ -26,6 +28,14 @@
     const requests = {};
     /** card element -> its lower-case search text */
     const cardText = new WeakMap();
+    /** elements that already have this script's listeners: the search boxes and Refresh controls */
+    const hooked = new WeakSet();
+    /** the dropdown that decides the preset, as the server named it */
+    let presetInput = DEFAULT_PRESET_INPUT;
+    /** reForge: checkpoint text -> its family ("" when unknown), or null when the text is no checkpoint */
+    const lookups = new Map();
+    /** reForge: the texts whose family has been asked for and not answered yet */
+    const asking = new Set();
 
     function isEnabled() {
         return setting("fnn_enabled") !== false;
@@ -53,16 +63,7 @@
     function saveLayout(layout) {
         const value = layout === "flat" ? "Flat" : "Rows";
         if (typeof opts !== "undefined") opts.fnn_layout = value;
-
-        // The Settings tab still holds the old choice, and "Apply settings" sends every field it holds: tick the
-        // new choice there as well, or the next Apply would quietly put the old layout back.
-        const radio = Array.prototype.find.call(
-            gradioApp().querySelectorAll("#setting_fnn_layout input[type=radio]"),
-            function (input) {
-                return input.value === value;
-            },
-        );
-        if (radio && !radio.checked) radio.click();
+        syncLayoutRadio(value);
 
         fetch(LAYOUT_ROUTE + "?layout=" + encodeURIComponent(value), { method: "POST" })
             .then(function (response) {
@@ -75,6 +76,21 @@
             .catch(function (error) {
                 console.error(LOG, "the layout was not saved", error);
             });
+    }
+
+    /**
+     * The Settings tab still holds the old choice, and "Apply settings" sends every field it holds: tick the new
+     * choice there as well, or the next Apply would quietly put the old layout back. reForge mounts the Settings tab
+     * only when it is first opened: this runs again then.
+     */
+    function syncLayoutRadio(value) {
+        const radio = Array.prototype.find.call(
+            gradioApp().querySelectorAll("#setting_fnn_layout input[type=radio]"),
+            function (input) {
+                return input.value === value;
+            },
+        );
+        if (radio && !radio.checked) radio.click();
     }
 
     function fetchData(page) {
@@ -94,6 +110,15 @@
                     data.items = new Map(Object.entries(data.items || {}));
                     data.matches = new Map(Object.entries(data.matches || {}));
                     data.presets = data.presets || [];
+                    data.labels = new Map(Object.entries(data.labels || {}));
+                    data.presetInput = data.preset_input || DEFAULT_PRESET_INPUT;
+                    data.presetKind = data.preset_kind || "UI Preset";
+                    data.presetFollows = data.preset_follows || "the preset";
+                    data.presetLookup = data.preset_lookup || "";
+                    presetInput = data.presetInput;
+                    Object.entries(data.selection || {}).forEach(function (entry) {
+                        lookups.set(entry[0], entry[1]);
+                    });
                     return data;
                 })
                 .finally(function () {
@@ -104,13 +129,58 @@
         return requests[page];
     }
 
-    // --- the UI Preset -----------------------------------------------------
+    // --- the preset ----------------------------------------------------------
+    //
+    // Forge Neo: the UI Preset dropdown, whose text is the preset. reForge: the checkpoint dropdown; the preset is the
+    // family of the checkpoint, which the server names ("" when it does not know it).
 
-    /** The preset in the UI Preset dropdown. While someone types in the dropdown its text is no preset: keep the last one. */
+    function presetText(selector) {
+        const input = gradioApp().querySelector(selector);
+        return input ? input.value : "";
+    }
+
+    /** reForge: ask the server for the family of a checkpoint, once; every page looks again when it answers. */
+    function askFamily(url, text) {
+        if (asking.has(text)) return;
+        asking.add(text);
+        fetch(url + "?checkpoint=" + encodeURIComponent(text))
+            .then(function (response) {
+                if (!response.ok) throw new Error("HTTP " + response.status);
+                return response.json();
+            })
+            .then(function (answer) {
+                lookups.set(text, answer.known ? answer.family || "" : null);
+            })
+            .catch(function (error) {
+                lookups.set(text, null);
+                console.error(LOG, "no family for", text, error);
+            })
+            .finally(function () {
+                asking.delete(text);
+                syncAll();
+            });
+    }
+
+    /** The preset for the dropdown's text, "" for none, or undefined when the text tells nothing (yet). */
+    function presetFor(data, text) {
+        if (!data.presetLookup) return data.presets.indexOf(text) !== -1 ? text : undefined;
+        if (!lookups.has(text)) {
+            if (text) askFamily(data.presetLookup, text);
+            return undefined;
+        }
+        const family = lookups.get(text);
+        return family === null ? undefined : family;
+    }
+
+    /** The current preset. While someone types in the dropdown its text is no preset: keep the last one. */
     function readPreset(st) {
-        const input = gradioApp().querySelector("#forge_ui_preset input");
-        const value = input ? input.value : "";
-        return st.data.presets.indexOf(value) !== -1 ? value : st.preset;
+        const value = presetFor(st.data, presetText(st.data.presetInput));
+        return value === undefined ? st.preset : value;
+    }
+
+    /** The preset's name as the WebUI shows it: "Krea 2" for the family Krea2 on reForge, the preset itself on Forge Neo. */
+    function presetLabel(st) {
+        return st.data.labels.get(st.preset) || st.preset;
     }
 
     /** Take the current preset and work out which first-level folders belong to it. */
@@ -141,6 +211,13 @@
 
     /** Bring the selection in line with the folders and the preset as they are now. */
     function settleSelection(st) {
+        // Auto was left only because there was no preset (a checkpoint with no known family): back to it
+        if (st.mode === "all" && st.autoPending && st.preset) {
+            st.mode = "auto";
+            st.path = [];
+        }
+        if (st.preset) st.autoPending = false;
+
         // drop the part of the path that no longer exists (a folder removed before Refresh)
         let node = st.data.tree;
         let depth = 0;
@@ -155,6 +232,7 @@
             if (!st.preset) {
                 st.mode = "all";
                 st.path = [];
+                st.autoPending = true;
             } else if (st.path.length && !st.matchingNames.has(st.path[0])) {
                 st.path = []; // the preset changed: back to the root of the new one
             }
@@ -166,6 +244,7 @@
     }
 
     function select(st, mode, path) {
+        st.autoPending = false;
         st.mode = mode;
         st.path = path;
         draw(st);
@@ -233,9 +312,11 @@
 
         // row 1: Auto, All, All (preset), then the first-level folders
         const first = addRow(bar);
+        const label = presetLabel(st);
+        const kind = st.data.presetKind;
         if (st.preset) {
-            const title = 'The folders of the UI Preset "' + st.preset + '", and the files outside any folder';
-            addButton(first, "Auto", auto, title + " ; follows the preset", function () {
+            const title = "The folders of the " + kind + ' "' + label + '", and the files outside any folder';
+            addButton(first, "Auto", auto, title + " ; follows " + st.data.presetFollows, function () {
                 select(st, "auto", []);
             }).classList.add("fnn-auto");
         }
@@ -243,8 +324,8 @@
             select(st, "all", []);
         }).classList.add("fnn-all");
         if (st.preset) {
-            const title = 'Everything for the UI Preset "' + st.preset + '": its folders, and the files outside any folder';
-            addButton(first, "All (" + st.preset + ")", atAutoRoot, title, function () {
+            const title = "Everything for the " + kind + ' "' + label + '": its folders, and the files outside any folder';
+            addButton(first, "All (" + label + ")", atAutoRoot, title, function () {
                 select(st, "auto", []);
             }).classList.add("fnn-all-preset");
         }
@@ -257,7 +338,7 @@
         addLayoutToggle(first, st.layout);
 
         if (auto && !st.matching.length) {
-            addNote(bar, 'No folder belongs to the UI Preset "' + st.preset + '".');
+            addNote(bar, "No folder belongs to the " + kind + ' "' + label + '".');
         } else if (st.layout === "flat") {
             drawFlat(st, bar);
         } else {
@@ -528,38 +609,52 @@
         load(st);
     }
 
+    /**
+     * Set a page up, or again when its stock filter or its element was replaced. Forge Neo has every page at start;
+     * reForge mounts a page when its tab is first opened. The state object of a page is kept, so the listeners
+     * already on the search box and the Refresh control keep working.
+     */
     function setupPage(id) {
         const cut = id.indexOf("_");
         const tabElement = gradioApp().getElementById(id);
         if (cut < 1 || !tabElement) return;
 
-        const initial = initialSelection();
-        const st = {
-            id: id,
-            tab: id.slice(0, cut),
-            page: id.slice(cut + 1),
-            data: null,
-            mode: initial.mode,
-            path: initial.path,
-            layout: "",
-            preset: "",
-            matching: [],
-            matchingNames: new Set(),
-            search: null,
-            loading: false,
-            stale: false,
-            retries: 0,
-            timer: null,
-            tabElement: tabElement,
-            stockFilter: extraNetworksApplyFilter[id],
-        };
-        states[id] = st;
+        let st = states[id];
+        if (!st) {
+            const initial = initialSelection();
+            st = states[id] = {
+                id: id,
+                tab: id.slice(0, cut),
+                page: id.slice(cut + 1),
+                data: null,
+                mode: initial.mode,
+                path: initial.path,
+                autoPending: false,
+                layout: "",
+                preset: "",
+                matching: [],
+                matchingNames: new Set(),
+                search: null,
+                loading: false,
+                stale: false,
+                retries: 0,
+                timer: null,
+                observer: null,
+                tabElement: null,
+                stockFilter: null,
+                wrapper: null,
+            };
+        }
+
+        const current = extraNetworksApplyFilter[id];
+        if (current !== st.wrapper) st.stockFilter = current;
 
         // The stock setup moved the search box into the tab bar; after a Refresh a second, unused one sits in the pane.
         st.search =
             gradioApp().querySelector("#" + st.tab + "_extra_tabs .extra-networks-controls-div #" + id + "_extra_search") ||
             gradioApp().getElementById(id + "_extra_search");
-        if (st.search) {
+        if (st.search && !hooked.has(st.search)) {
+            hooked.add(st.search);
             // registered after the stock listener, so it runs after the stock filter
             st.search.addEventListener("input", function () {
                 sync(st);
@@ -567,67 +662,92 @@
         }
 
         // Tab selection, Refresh and a UI Preset change all go through this table.
-        extraNetworksApplyFilter[id] = function (force) {
+        st.wrapper = function (force) {
             try {
                 st.stockFilter(force);
             } finally {
                 sync(st, true);
             }
         };
+        extraNetworksApplyFilter[id] = st.wrapper;
 
         // Refresh rebuilds every page of this tab on the server. The control sits in the tab bar and stays there.
         const refresh = gradioApp().querySelector("#" + st.tab + "_extra_tabs .extra-networks-controls-div #" + id + "_extra_refresh");
-        if (refresh) {
+        if (refresh && !hooked.has(refresh)) {
+            hooked.add(refresh);
             refresh.addEventListener("click", function () {
+                lookups.clear(); // the checkpoints may be listed anew
                 Object.keys(states).forEach(function (other) {
                     if (states[other].tab === st.tab) states[other].stale = true;
                 });
             });
         }
 
-        new MutationObserver(function () {
-            clearTimeout(st.timer);
-            st.timer = setTimeout(function () {
-                sync(st);
-            }, 30);
-        }).observe(tabElement, { childList: true, subtree: true });
+        if (st.tabElement !== tabElement) {
+            if (st.observer) st.observer.disconnect();
+            st.tabElement = tabElement;
+            st.observer = new MutationObserver(function () {
+                clearTimeout(st.timer);
+                st.timer = setTimeout(function () {
+                    sync(st);
+                }, 30);
+            });
+            st.observer.observe(tabElement, { childList: true, subtree: true });
+        }
 
         sync(st);
+    }
+
+    /** Set up the pages that appeared, or whose stock filter or element was replaced, since the last look. */
+    function discover() {
+        if (typeof extraNetworksApplyFilter === "undefined") return;
+        Object.keys(extraNetworksApplyFilter).forEach(function (id) {
+            const st = states[id];
+            if (st && extraNetworksApplyFilter[id] === st.wrapper && gradioApp().getElementById(id) === st.tabElement) return;
+            setupPage(id);
+        });
+    }
+
+    function syncAll() {
+        Object.keys(states).forEach(function (id) {
+            sync(states[id]);
+        });
     }
 
     /**
      * Forge tells the pages about a new UI Preset only after the server has handled the change, which can take
      * seconds, and not at all for a page that is not open. Looking at the dropdown is cheap and has no such gaps.
+     * reForge's checkpoint dropdown is looked at in the same way.
      */
     function watchPreset() {
         let lastText = null;
         setInterval(function () {
-            const input = gradioApp().querySelector("#forge_ui_preset input");
-            const text = input ? input.value : "";
+            const text = presetText(presetInput);
             if (text === lastText) return;
             lastText = text;
-            Object.keys(states).forEach(function (id) {
-                sync(states[id]);
-            });
+            syncAll();
         }, 400);
     }
 
-    function stockIsReady() {
-        return typeof extraNetworksApplyFilter !== "undefined" && Object.keys(extraNetworksApplyFilter).length > 0;
-    }
-
     onUiLoaded(function () {
-        // The stock setup runs some time after onUiLoaded, once the pages' HTML has arrived.
-        let tries = 0;
-        const timer = setInterval(function () {
-            if (stockIsReady()) {
-                clearInterval(timer);
-                Object.keys(extraNetworksApplyFilter).forEach(setupPage);
-                watchPreset();
-            } else if (++tries > 1200) {
-                clearInterval(timer);
-                console.warn(LOG, "the Extra Networks pages were not found");
-            }
-        }, 250);
+        // The stock setup runs some time after onUiLoaded, once the pages' HTML has arrived, and on reForge a page
+        // is set up only when its tab is first opened: keep looking for new pages.
+        discover();
+        setInterval(discover, 250);
+        watchPreset();
+
+        if (typeof onElementMounted === "function") {
+            // reForge: a page's search box mounts with the page. The stock setup's own callback for it runs later
+            // in the same pass, hence the timeout.
+            onElementMounted("[id$='_extra_search']", function () {
+                setTimeout(discover, 0);
+            });
+            onElementMounted("#setting_fnn_layout", function () {
+                setTimeout(function () {
+                    const value = setting("fnn_layout");
+                    if (value === "Rows" || value === "Flat") syncLayoutRadio(value);
+                }, 0);
+            });
+        }
     });
 })();

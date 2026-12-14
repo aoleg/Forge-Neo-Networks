@@ -10,11 +10,13 @@ reForge.
 """
 
 import os
+import re
 
 from neo_networks import aliases, families
 
 PRESET_INPUT = "#setting_sd_model_checkpoint input"
 PRESET_KIND = "checkpoint family"
+PRESET_FOLLOWS = "the checkpoint"
 # the browser asks here for the family of a checkpoint it has not seen yet
 PRESET_LOOKUP = "./forge-neo-networks/family"
 
@@ -76,11 +78,30 @@ def family_of(info) -> str:
     return name
 
 
-def lookup(checkpoint: str) -> dict:
-    """known: the text is a checkpoint (title, short title or name), as the dropdown shows it; family: "" if unknown."""
+_TRAILING_TAG = re.compile(r"\s*\[[^\]]*\]\s*$")
+
+
+def find_checkpoint(text: str):
+    """The checkpoint info for a dropdown text: a title, short title or name. A title saved with a hash or family tag
+    that the list does not carry right now ("x.safetensors [a844ae30c4] [MOSSImage]" while the hash is not computed
+    yet) is found by its name, as reForge itself finds it. No partial match: text typed into the dropdown is no
+    checkpoint until it is a whole name."""
     from modules import sd_models
 
-    info = sd_models.checkpoint_aliases.get(checkpoint) if checkpoint else None
+    while text:
+        info = sd_models.checkpoint_aliases.get(text)
+        if info is not None:
+            return info
+        shorter = _TRAILING_TAG.sub("", text)
+        if shorter == text:
+            break
+        text = shorter
+    return None
+
+
+def lookup(checkpoint: str) -> dict:
+    """known: the text is a checkpoint, as the dropdown shows it; family: "" if unknown."""
+    info = find_checkpoint(checkpoint)
     if info is None:
         return {"known": False, "family": ""}
     return {"known": True, "family": family_of(info)}

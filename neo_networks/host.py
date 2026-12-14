@@ -34,7 +34,7 @@ def detect() -> str | None:
 
 
 def adapter():
-    """The module for the host: preset_data(), PRESET_INPUT, PRESET_KIND, and on reForge lookup(). None when the host
+    """The module for the host: preset_data(), PRESET_INPUT, PRESET_KIND, PRESET_FOLLOWS, and on reForge lookup(). None when the host
     is not supported."""
     found = detect()
     if found == NEO:
