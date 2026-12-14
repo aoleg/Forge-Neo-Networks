@@ -4,12 +4,17 @@ POST /forge-neo-networks/layout?layout=Rows|Flat   sets and saves the setting "F
 
 GET /forge-neo-networks/tree?page=<extra networks tab name, e.g. lora, checkpoints, textual_inversion>
 
-    presets   the UI Presets on offer now, built-in ones and those added by other extensions
-    matches   first-level folder -> the presets it belongs to (folders with no preset are left out)
-    tree      the folders with a model in them or below them, {"name": "", "children": [{"name", "children"}, ...]}
-    items     card name -> the folder its file is in, "" for a file directly in a model folder, else "a/b"
+    presets       what "Auto" can follow: on Forge Neo the UI Presets on offer now, built-in ones and those added by
+                  other extensions; on reForge the families of the checkpoints
+    matches       first-level folder -> the presets it belongs to (folders with no preset are left out)
+    tree          the folders with a model in them or below them, {"name": "", "children": [{"name", "children"}, ...]}
+    items         card name -> the folder its file is in, "" for a file directly in a model folder, else "a/b"
+    preset_input  the dropdown the browser reads the current preset from
+    preset_kind   what the bar calls a preset ("UI Preset")
+    reForge only: labels (family -> its name as reForge shows it) and selection (checkpoint -> family, "" if unknown)
 
-No Forge file is patched: the browser draws the bar from this data inside the stock one.
+No WebUI file is patched: the browser draws the bar from this data inside the stock one. host.py tells Forge Neo and
+reForge apart; only what "Auto" follows differs between them.
 """
 
 import os
@@ -19,7 +24,7 @@ from fastapi.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
 from modules import script_callbacks, scripts, shared, ui_extra_networks
-from neo_networks import aliases, tree
+from neo_networks import aliases, host, tree
 
 EXTENSION_DIR = scripts.basedir()
 DEFAULT_ALIASES = os.path.join(EXTENSION_DIR, "aliases.default.txt")
@@ -35,22 +40,6 @@ OPTION_LAYOUT = "fnn_layout"
 OPTION_DEFAULT_SELECTION = "fnn_default_selection"
 
 _reported: set[str] = set()
-
-
-def current_presets() -> list[tuple[str, str]]:
-    """(name, architecture) of every UI preset, read on every request: other extensions add presets while they load.
-    Since Forge Neo's presets rewrite the dropdown shows preset names, each with an architecture; before it the
-    preset was the architecture."""
-    from modules_forge import main_entry
-
-    all_presets = getattr(main_entry, "ALL_PRESETS", None)
-    if all_presets:
-        return [(name, preset.arch) for name, preset in all_presets.items()]
-
-    from modules_forge.presets import PresetArch
-
-    disabled = set(getattr(shared.cmd_opts, "disable_preset", None) or ())
-    return [(preset, preset) for preset in PresetArch.choices() if preset not in disabled]
 
 
 def _report(problems: list[str]) -> None:
@@ -80,16 +69,17 @@ def build_payload(page: ui_extra_networks.ExtraNetworksPage) -> dict:
 
     # Only folders that hold a model get a button, and the models are known already: the disk is not searched.
     folders = tree.tree_from_folders(items.values(), show_hidden=show_hidden)
-    presets = current_presets()
     alias_map, problems = aliases.load(DEFAULT_ALIASES, USER_ALIASES)
     _report(problems)
 
     first_level = [child["name"] for child in folders["children"]]
+    adapter = host.adapter()
     return {
-        "presets": [name for name, _arch in presets],
-        "matches": aliases.match_named(first_level, presets, alias_map),
+        **adapter.preset_data(first_level, alias_map),
         "tree": folders,
         "items": items,
+        "preset_input": adapter.PRESET_INPUT,
+        "preset_kind": adapter.PRESET_KIND,
     }
 
 
@@ -139,5 +129,8 @@ def on_ui_settings() -> None:
             shared.opts.add_option(key, info)
 
 
-script_callbacks.on_app_started(on_app_started)
-script_callbacks.on_ui_settings(on_ui_settings)
+if host.adapter() is not None:
+    script_callbacks.on_app_started(on_app_started)
+    script_callbacks.on_ui_settings(on_ui_settings)
+else:
+    print("[Forge-Neo-Networks] this WebUI is neither Forge Neo nor reForge: the extension does nothing")
