@@ -182,7 +182,8 @@ A first-level folder belongs to a family when its name is the family's name or i
 | `ZImage` | `zit` |
 | `Krea2` | `krea` |
 | `MOSSImage` | `moss` |
-| `MiniMaxH3Image` | `h3image` |
+| `MiniMaxH3Image` | `h3image`, `h3-image` |
+| `MiniMaxH3` | `minimax-h3`, `h3-video`, `h3video` |
 | Every Wan family | `wan` |
 | `Ideogram4`, `Ideogram46` | `ideogram`, `ideogram-4` |
 | `Kandinsky5Image` | `kandinsky`, `kandinsky-5` |
