@@ -1,6 +1,6 @@
 # Forge-Neo-Networks
 
-A Forge Neo extension for the Checkpoints, Lora and Textual Inversion pages. It replaces the flat row of folder buttons with one that shows the first-level folders only, opens subfolders when you select a folder, and puts the folders of the current UI Preset first.
+A Forge Neo extension for the Checkpoints, Lora and Textual Inversion pages, which also runs on reForge. It replaces the flat row of folder buttons with one that shows the first-level folders only, opens subfolders when you select a folder, and puts the folders of the current UI Preset first.
 
 ![The folder bar, one row per level](images/rows.png)
 
@@ -27,6 +27,8 @@ https://github.com/aoleg/Forge-Neo-Networks
 ```
 
 Then restart Forge Neo.
+
+reForge installs it in the same way. See [reForge](#reforge) for what differs there.
 
 It needs Forge Neo, the `neo` branch of [sd-webui-forge-classic](https://github.com/Haoming02/sd-webui-forge-classic), and was written against commit `398279f` (2026-11-14). It works with "Extra Networks UI Style" set to "Dirs", which is the default. With "Tree" the stock tree is left as it is.
 
@@ -152,6 +154,50 @@ Under Settings, Extra Networks:
 - **Folder bar by first-level folder and UI Preset**: turns the extension off and on. Press Refresh on the page after changing it.
 - **Folder bar: subfolders**: Rows or Flat. The button in the bar changes the same setting.
 - **Folder bar: selection when the page opens**: Auto or All.
+
+## reForge
+
+The extension also runs on [reForge](https://github.com/Panchovix/stable-diffusion-webui-reForge), written against commit `9463d09d` (2026-12-14). It finds out once, at start, which of the two WebUIs it runs in. Everything above holds, with these differences.
+
+- **Dirs, not Tree.** reForge opens the Extra Networks pages as a tree by default. Set Settings, Extra Networks, "Extra Networks directory view style" to "Dirs" and reload the UI. With "Tree" the stock tree is left as it is.
+- **Auto follows the checkpoint.** reForge has no UI Preset. Auto shows the folders that belong to the family of the checkpoint selected at the top, the model class reForge shows in brackets after a checkpoint's name, such as `[Krea2]`. Pick another checkpoint and the bar follows, also with "Load on Generation", before the model is loaded. The family of a checkpoint without the brackets comes from reForge's model index.
+- **All (family).** The button shows the family's name as reForge writes it, such as "All (Krea 2)".
+- **An unknown family.** When reForge cannot tell the family of the selected checkpoint, there is no Auto and the page shows All. Auto comes back with the next checkpoint whose family is known.
+- **Every page.** The bar works on the Lora, Checkpoints and Textual Inversion pages of every tab that has them, img2img and Video included. A page is set up when it is first opened.
+- **LoRA folders.** reForge adds LoRA folders with `--lora-dir`, where Forge Neo uses `--lora-dirs`.
+
+### Which folder belongs to which family
+
+A first-level folder belongs to a family when its name is the family's name or its label, upper and lower case aside: `krea2` or `krea 2` for the family Krea2. The alias file then gives most families the folders of the Forge Neo architecture they stand for, so the same folders work in both WebUIs:
+
+| Family | Gets the folders of |
+|---|---|
+| `SD15` | `sd` |
+| `SDXL`, `SDXLRefiner` | `xl` |
+| `Flux`, `FluxSchnell`, `FluxInpaint`, `Chroma` | `flux` |
+| `Flux2` | `klein` |
+| `QwenImage` | `qwen` |
+| `QwenImage21` | `qwen21` |
+| `Lumina2` | `lumina` |
+| `ZImage` | `zit` |
+| `Krea2` | `krea` |
+| `MOSSImage` | `moss` |
+| `MiniMaxH3Image` | `h3image` |
+| Every Wan family | `wan` |
+| `Ideogram4`, `Ideogram46` | `ideogram`, `ideogram-4` |
+| `Kandinsky5Image` | `kandinsky`, `kandinsky-5` |
+
+In `aliases.txt` a family's line works as a preset's line does. Two things are added for reForge:
+
+```text
+krea2 = @krea, krea-2-lora
+wan*  = @wan
+```
+
+- `@krea` stands for the folder `krea` and every folder of the `krea` line, also the one your `aliases.txt` sets for it.
+- `*` and `?` work on the left side too: `wan*` covers every family whose name starts with `wan`.
+
+On reForge a line applies to every family its left side matches. Where a family and a Forge Neo architecture share a name, as `Flux` and `flux` or `Anima` and `anima` do, the architecture's line serves the family directly. Forge Neo ignores the lines for reForge families.
 
 ## Good to know
 
