@@ -1,4 +1,4 @@
-# Folder names that belong to a Forge Neo UI Preset.
+# Folder names that belong to a Forge Neo UI Preset, or to a reForge checkpoint family (see the end).
 #
 #   preset = folder, folder, ...
 #
@@ -26,3 +26,32 @@ krea    = krea-2
 qwen21  = qwen-2.1, qwen-image-2.1
 wan     = wan*
 zit     = z-image-base, z-image-turbo
+
+# reForge has no UI Preset. "Auto" follows the family of the checkpoint chosen at the top, the model class reForge
+# shows in brackets after a checkpoint's name, such as [Krea2]. A family's own name and its label ("Krea 2") always
+# match. The lines below give a family the folders of the Forge Neo architecture it stands for: "@krea" takes in
+# the folder "krea" and every folder of the "krea" line above, also those your aliases.txt sets for "krea".
+# On the left side * and ? may be used too: "wan*" covers every Wan family. On Forge Neo these lines do nothing.
+
+sd15                 = @sd
+sd15_instructpix2pix = @sd
+sdxl                 = @xl
+sdxlrefiner          = @xl
+sdxl_instructpix2pix = @xl
+fluxschnell          = @flux
+fluxinpaint          = @flux
+chroma               = @flux
+flux2                = @klein
+qwenimage            = @qwen
+qwenimage21          = @qwen21
+lumina2              = @lumina
+zimage               = @zit
+zimagepixelspace     = @zit
+ernieimage           = @ernie
+krea2                = @krea
+mossimage            = @moss
+minimaxh3image       = @h3image
+wan*                 = @wan
+ideogram4            = ideogram, ideogram-4
+ideogram46           = @ideogram4
+kandinsky5image      = kandinsky, kandinsky-5

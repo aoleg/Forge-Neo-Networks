@@ -2,6 +2,8 @@
 
 POST /forge-neo-networks/layout?layout=Rows|Flat   sets and saves the setting "Folder bar: subfolders"
 
+GET /forge-neo-networks/family?checkpoint=<title>  reForge only: {"known": is it a checkpoint, "family": "" if unknown}
+
 GET /forge-neo-networks/tree?page=<extra networks tab name, e.g. lora, checkpoints, textual_inversion>
 
     presets       what "Auto" can follow: on Forge Neo the UI Presets on offer now, built-in ones and those added by
@@ -11,7 +13,8 @@ GET /forge-neo-networks/tree?page=<extra networks tab name, e.g. lora, checkpoin
     items         card name -> the folder its file is in, "" for a file directly in a model folder, else "a/b"
     preset_input  the dropdown the browser reads the current preset from
     preset_kind   what the bar calls a preset ("UI Preset")
-    reForge only: labels (family -> its name as reForge shows it) and selection (checkpoint -> family, "" if unknown)
+    reForge only: labels (family -> its name as reForge shows it, where it differs), selection (the checkpoint in the
+    settings -> its family) and preset_lookup (the family route)
 
 No WebUI file is patched: the browser draws the bar from this data inside the stock one. host.py tells Forge Neo and
 reForge apart; only what "Auto" follows differs between them.
@@ -32,6 +35,7 @@ USER_ALIASES = os.path.join(EXTENSION_DIR, "aliases.txt")
 
 ROUTE = "/forge-neo-networks/tree"
 LAYOUT_ROUTE = "/forge-neo-networks/layout"
+FAMILY_ROUTE = "/forge-neo-networks/family"
 LAYOUTS = ("Rows", "Flat")
 SECTION = ("extra_networks", "Extra Networks")
 
@@ -102,9 +106,17 @@ def set_layout(layout: str = ""):
     return JSONResponse({"saved": True, "layout": layout})
 
 
+def get_family(checkpoint: str = ""):
+    return JSONResponse(host.adapter().lookup(checkpoint))
+
+
 def on_app_started(_, app: FastAPI) -> None:
-    app.add_api_route(ROUTE, get_tree, methods=["GET"])
-    app.add_api_route(LAYOUT_ROUTE, set_layout, methods=["POST"])
+    adapter = host.adapter()
+    dependencies = adapter.route_dependencies() if hasattr(adapter, "route_dependencies") else []
+    app.add_api_route(ROUTE, get_tree, methods=["GET"], dependencies=dependencies)
+    app.add_api_route(LAYOUT_ROUTE, set_layout, methods=["POST"], dependencies=dependencies)
+    if hasattr(adapter, "lookup"):
+        app.add_api_route(FAMILY_ROUTE, get_family, methods=["GET"], dependencies=dependencies)
 
 
 def on_ui_settings() -> None:

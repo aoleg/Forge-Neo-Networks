@@ -34,10 +34,15 @@ def detect() -> str | None:
 
 
 def adapter():
-    """The module for the host: preset_data(), PRESET_INPUT, PRESET_KIND. None when the host is not supported."""
+    """The module for the host: preset_data(), PRESET_INPUT, PRESET_KIND, and on reForge lookup(). None when the host
+    is not supported."""
     found = detect()
     if found == NEO:
         from neo_networks import host_neo
 
         return host_neo
+    if found == REFORGE:
+        from neo_networks import host_reforge
+
+        return host_reforge
     return None
