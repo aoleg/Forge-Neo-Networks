@@ -19,7 +19,7 @@
 anima   = anima-2.9b, anima-3.8b
 fibo2   = fibo-2.0
 flux    = flux-krea, chroma
-h3image = minimax-h3, h3-image
+h3image = h3-image
 ph3     = p-h3-image, p-h3
 klein   = flux2, flux2-klein, klein-turbo
 krea    = krea-2
